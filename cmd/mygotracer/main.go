@@ -2,10 +2,13 @@ package main
 
 import (
 	"bufio"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
-	"net/url"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/kkssss123/mygotracer/internal/logparse"
@@ -22,19 +25,24 @@ const (
 	cyan    = "\033[36m"
 )
 
+type cliConfig struct {
+	input  string
+	filter logparse.Filter
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int {
-	if len(args) != 1 {
-		fmt.Fprintln(stderr, "usage: mygotracer <file | ->")
-		return 2
+	cfg, code, ok := parseArgs(args, stdout, stderr)
+	if !ok {
+		return code
 	}
 
 	r := stdin
-	if args[0] != "-" {
-		f, err := os.Open(args[0])
+	if cfg.input != "-" {
+		f, err := os.Open(cfg.input)
 		if err != nil {
 			fmt.Fprintf(stderr, "open file: %v\n", err)
 			return 1
@@ -46,6 +54,9 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 	useColor := isTerminal(stdout)
 	bw := bufio.NewWriter(stdout)
 	summary, err := logparse.ReadStream(r, func(rec logparse.LogRecord) error {
+		if !cfg.filter.Matches(rec) {
+			return nil
+		}
 		_, writeErr := fmt.Fprintln(bw, formatRecord(rec, useColor))
 		return writeErr
 	})
@@ -68,6 +79,123 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 	return 0
 }
 
+func parseArgs(args []string, stdout, stderr io.Writer) (cliConfig, int, bool) {
+	fs := flag.NewFlagSet("MyGoTracer", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	var cfg cliConfig
+	var levelSet, statusSet, pathSet, slowSet, errorsSet bool
+
+	fs.Func("level", "minimum log level (INFO|WARN|ERROR)", func(s string) error {
+		if levelSet {
+			return fmt.Errorf("duplicate --level flag")
+		}
+		levelSet = true
+		level, err := parseLevelFlag(s)
+		if err != nil {
+			return err
+		}
+		cfg.filter.MinLevel = level
+		return nil
+	})
+
+	fs.Func("status", "exact HTTP status code (100-599)", func(s string) error {
+		if statusSet {
+			return fmt.Errorf("duplicate --status flag")
+		}
+		statusSet = true
+		code, err := strconv.Atoi(s)
+		if err != nil || code < 100 || code > 599 {
+			return fmt.Errorf("invalid status %q: must be 100-599", s)
+		}
+		cfg.filter.Status = &code
+		return nil
+	})
+
+	fs.Func("path", "substring to match against decoded HTTP path", func(s string) error {
+		if pathSet {
+			return fmt.Errorf("duplicate --path flag")
+		}
+		pathSet = true
+		cfg.filter.PathKeyword = &s
+		return nil
+	})
+
+	fs.Func("slow", "minimum HTTP duration_ms (>= 0)", func(s string) error {
+		if slowSet {
+			return fmt.Errorf("duplicate --slow flag")
+		}
+		slowSet = true
+		ms, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsNaN(ms) || math.IsInf(ms, 0) || ms < 0 {
+			return fmt.Errorf("invalid slow threshold %q: must be >= 0", s)
+		}
+		cfg.filter.SlowMs = &ms
+		return nil
+	})
+
+	fs.BoolFunc("errors-only", "include only records with an error field", func(s string) error {
+		if errorsSet {
+			return fmt.Errorf("duplicate --errors-only flag")
+		}
+		errorsSet = true
+		b, err := strconv.ParseBool(s)
+		if err != nil {
+			return err
+		}
+		cfg.filter.ErrorsOnly = b
+		return nil
+	})
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(stdout)
+			return cfg, 0, false
+		}
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		printUsage(stderr)
+		return cfg, 2, false
+	}
+
+	if fs.NArg() != 1 {
+		printUsage(stderr)
+		return cfg, 2, false
+	}
+
+	cfg.input = fs.Arg(0)
+	return cfg, 0, true
+}
+
+func parseLevelFlag(s string) (logparse.Level, error) {
+	switch strings.ToUpper(s) {
+	case "INFO":
+		return logparse.Info, nil
+	case "WARN":
+		return logparse.Warn, nil
+	case "ERROR":
+		return logparse.Error, nil
+	default:
+		return logparse.LevelUnknown, fmt.Errorf("unsupported level: %s", s)
+	}
+}
+
+func printUsage(w io.Writer) {
+	fmt.Fprintln(w, `MyGoTracer
+
+Usage: mygotracer [OPTIONS] <INPUT>
+
+Arguments:
+  <INPUT>                 Path to a JSONL log file, or "-" for standard input
+
+Options:
+  --level <LEVEL>         Minimum log level to include (INFO, WARN, ERROR)
+  --status <CODE>         Exact HTTP status code to include (100-599)
+  --path <KEYWORD>        Substring to match against decoded HTTP path and query
+  --errors-only           Include only records that contain an error field
+  --slow <MS>             Minimum HTTP duration_ms to include (>= 0)
+  -h, --help              Show this help message and exit`)
+}
+
 func isTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	if !ok {
@@ -79,7 +207,7 @@ func isTerminal(w io.Writer) bool {
 
 func formatRecord(rec logparse.LogRecord, useColor bool) string {
 	var b strings.Builder
-	
+
 	switch r := rec.(type) {
 	case logparse.SystemEventLog:
 		fmt.Fprintf(&b, "%s %s %s",
@@ -93,7 +221,7 @@ func formatRecord(rec logparse.LogRecord, useColor bool) string {
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),
 			r.Method,
-			decodePath(r.Path),
+			logparse.DecodePath(r.Path),
 			formatStatus(r.Status, useColor),
 		)
 
@@ -169,26 +297,6 @@ func formatStatus(status int, useColor bool) string {
 	default:
 		return text
 	}
-}
-
-func decodePath(p string) string {
-	u, err := url.ParseRequestURI(p)
-	if err != nil {
-		if unescaped, uErr := url.PathUnescape(p); uErr == nil {
-			return unescaped
-		}
-		return p
-	}
-
-	if u.RawQuery == "" {
-		return u.Path
-	}
-
-	decodedQuery, err := url.QueryUnescape(u.RawQuery)
-	if err != nil {
-		return u.Path + "?" + u.RawQuery
-	}
-	return u.Path + "?" + decodedQuery
 }
 
 func printSummary(w io.Writer, s logparse.StreamSummary) {
