@@ -78,16 +78,17 @@ func isTerminal(w io.Writer) bool {
 }
 
 func formatRecord(rec logparse.LogRecord, useColor bool) string {
+	var b strings.Builder
+	
 	switch r := rec.(type) {
 	case logparse.SystemEventLog:
-		return fmt.Sprintf("%s %s %s",
+		fmt.Fprintf(&b, "%s %s %s",
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),
 			r.Msg,
 		)
 
 	case logparse.HttpRequestLog:
-		var b strings.Builder
 		fmt.Fprintf(&b, "%s %s %-6s %s %s",
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),
@@ -105,21 +106,26 @@ func formatRecord(rec logparse.LogRecord, useColor bool) string {
 			}
 			fmt.Fprintf(&b, " [%s]", r.Remote)
 		}
-		if r.Err != "" {
-			errLabel := fmt.Sprintf("└─Error: %q", r.Err)
-			if useColor {
-				errLabel = boldRed + errLabel + reset
-			}
-			fmt.Fprintf(&b, "\n%s%s", strings.Repeat(" ", 35), errLabel)
-		}
-		return b.String()
 
 	default:
-		return fmt.Sprintf("%s %s %s",
+		fmt.Fprintf(&b, "%s %s %s",
 			formatTime(rec.Time(), useColor),
 			formatLevel(rec.RecordLevel(), useColor),
 			rec.Message(),
 		)
+	}
+
+	appendErrorLine(&b, rec.RecordError(), useColor)
+	return b.String()
+}
+
+func appendErrorLine(b *strings.Builder, err *string, useColor bool) {
+	if err != nil {
+		errLabel := fmt.Sprintf("└─Error: %q", *err)
+		if useColor {
+			errLabel = boldRed + errLabel + reset
+		}
+		fmt.Fprintf(b, "\n%s%s", strings.Repeat(" ", 35), errLabel)
 	}
 }
 

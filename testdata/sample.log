@@ -13,11 +13,11 @@
 {"time":"2026-12-05T17:35:19.8042783+09:00","level":"WARN","msg":"http request","method":"GET","path":"/api/files?path=..%2F..%2FWindows%2Fwin.ini","protocol":"HTTP/1.1","status":400,"duration_ms":0,"remote":"127.0.0.1:3777","error":"open ../../Windows/win.ini: invalid argument"}
 {"time":"2026-12-05T17:35:20.3818842+09:00","level":"WARN","msg":"http request","method":"GET","path":"/api/entries?path=..%2F","protocol":"HTTP/1.1","status":400,"duration_ms":0,"remote":"127.0.0.1:3778","error":"stat ..: invalid argument"}
 
-{"time":"2026-12-05T17:35:28.0000000+09:00","level":"INFO","msg":"broken json"
-{"time":"2026-12-05T17:35:29.0000000+09:00","level":"INFO","msg":"partial http","method":"GET","path":"/only-two"}
-{"time":"2026-12-05T17:35:30.0000000+09:00","level":"INFO","msg":"invalid status","method":"GET","path":"/bad","status":999}
-{"time":"2026-12-05T17:35:31.0000000+09:00","level":"INFO","msg":"negative duration","method":"GET","path":"/neg","status":200,"duration_ms":-1.5}
-{"time":"2026-12-05T17:35:32.0000000+09:00","level":"INFO","msg":"null error field","method":"GET","path":"/null","status":200,"error":null}
+{"time":"2026-12-05T17:35:28.0000000+09:00","level":"INFO","msg":"http request"
+{"time":"2026-12-05T17:35:29.0000000+09:00","level":"INFO","msg":"http request","method":"GET","path":"/only-two"}
+{"time":"2026-12-05T17:35:30.0000000+09:00","level":"INFO","msg":"http request","method":"GET","path":"/bad","status":999}
+{"time":"2026-12-05T17:35:31.0000000+09:00","level":"INFO","msg":"http request","method":"GET","path":"/neg","status":200,"duration_ms":-1.5}
+{"time":"2026-12-05T17:35:32.0000000+09:00","level":"INFO","msg":"http request","method":"GET","path":"/null","status":200,"error":null}
 {"time":"2026-12-05T17:35:20.9265193+09:00","level":"WARN","msg":"http request","method":"GET","path":"/api/files?path=docs%2Freadme.txt&inline=true","protocol":"HTTP/1.1","status":403,"duration_ms":0,"remote":"127.0.0.1:3779"}
 {"time":"2026-12-05T17:35:27.4410392+09:00","level":"ERROR","msg":"http request","method":"GET","path":"/api/entries?path=photos%2Fvacation%202026","protocol":"HTTP/1.1","status":500,"duration_ms":12.8731,"remote":"127.0.0.1:3780","error":"readdir photos/vacation 2026: The device is not ready."}
 {"time":"2026-12-05T17:35:34.2120161+09:00","level":"INFO","msg":"Shutting down... (press Ctrl+C again to force quit)"}

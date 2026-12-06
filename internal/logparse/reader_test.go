@@ -74,7 +74,7 @@ func TestReadStream(t *testing.T) {
 			name: "last invalid line without trailing newline",
 			input: "" +
 				`{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"ok"}` + "\n" +
-				`{"time":"2026-12-05T17:34:59+09:00","level":"INFO","msg":"bad status","method":"GET","path":"/","status":999}`,
+				`{"time":"2026-12-05T17:34:59+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":999}`,
 			wantRecords:      1,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 1,
@@ -146,7 +146,7 @@ func TestReadStream_ErrorLineCap(t *testing.T) {
 	}
 	for range 25 {
 		lineNum++
-		b.WriteString(`{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"bad","method":"GET","path":"/","status":999}` + "\n")
+		b.WriteString(`{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":999}` + "\n")
 		if len(wantSchemaLines) < MaxRecordedErrorLines {
 			wantSchemaLines = append(wantSchemaLines, lineNum)
 		}

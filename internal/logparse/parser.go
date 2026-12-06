@@ -38,13 +38,23 @@ func ParseLine(line []byte) (LogRecord, error) {
 		return nil, err
 	}
 
+	errMsg, err := parseOptionalStringPtr(raw, "error")
+	if err != nil {
+		return nil, err
+	}
+
+	if msg != "http request" {
+		return SystemEventLog{
+			RawTime: rawTime,
+			Level:   level,
+			Msg:     msg,
+			Err:     errMsg,
+		}, nil
+	}
+
 	_, hasMethod := raw["method"]
 	_, hasPath := raw["path"]
 	_, hasStatus := raw["status"]
-
-	if !hasMethod && !hasPath && !hasStatus {
-		return SystemEventLog{RawTime: rawTime, Level: level, Msg: msg}, nil
-	}
 	if !(hasMethod && hasPath && hasStatus) {
 		return nil, fmt.Errorf("%w: incomplete http log field", ErrSchema)
 	}
@@ -70,11 +80,6 @@ func ParseLine(line []byte) (LogRecord, error) {
 	}
 
 	remote, err := parseOptionalString(raw, "remote")
-	if err != nil {
-		return nil, err
-	}
-
-	errMsg, err := parseOptionalString(raw, "error")
 	if err != nil {
 		return nil, err
 	}
@@ -169,19 +174,27 @@ func parseDurationMs(raw map[string]json.RawMessage) (*float64, error) {
 }
 
 func parseOptionalString(raw map[string]json.RawMessage, key string) (string, error) {
+	ptr, err := parseOptionalStringPtr(raw, key)
+	if err != nil || ptr == nil {
+		return "", err
+	}
+	return *ptr, nil
+}
+
+func parseOptionalStringPtr(raw map[string]json.RawMessage, key string) (*string, error) {
 	val, ok := raw[key]
 	if !ok {
-		return "", nil
+		return nil, nil
 	}
 
 	if bytes.Equal(bytes.TrimSpace(val), []byte("null")) {
-		return "", fmt.Errorf("%w: %s must not be null", ErrSchema, key)
+		return nil, fmt.Errorf("%w: %s must not be null", ErrSchema, key)
 	}
 
 	var s string
 	if err := json.Unmarshal(val, &s); err != nil {
-		return "", fmt.Errorf("%w: %s must be string: %v", ErrSchema, key, err)
+		return nil, fmt.Errorf("%w: %s must be string: %v", ErrSchema, key, err)
 	}
 
-	return s, nil
+	return &s, nil
 }

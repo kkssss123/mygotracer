@@ -10,7 +10,7 @@ import (
 )
 
 func TestRun_ValidStdinAndPathDecoding_NoANSI(t *testing.T) {
-	input := `{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"GET","method":"GET","path":"/api/files?path=%ED%95%9C%EA%B8%80%20%ED%8C%8C%EC%9D%BC.txt","status":200,"duration_ms":1.23,"remote":"127.0.0.1:5000"}` + "\n"
+	input := `{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"http request","method":"GET","path":"/api/files?path=%ED%95%9C%EA%B8%80%20%ED%8C%8C%EC%9D%BC.txt","status":200,"duration_ms":1.23,"remote":"127.0.0.1:5000"}` + "\n"
 
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"-"}, strings.NewReader(input), &stdout, &stderr)
@@ -59,7 +59,7 @@ func TestRun_OmittedSummaryAndSampleFile(t *testing.T) {
 	}
 }
 
-func TestFormatRecord_ColorToggle(t *testing.T) {
+func TestFormatRecord_ColorAndEmptyError(t *testing.T) {
 	rec := logparse.HttpRequestLog{
 		RawTime: "2026-12-05T17:34:58+09:00",
 		Level:   logparse.Error,
@@ -67,7 +67,7 @@ func TestFormatRecord_ColorToggle(t *testing.T) {
 		Path:    "/",
 		Status:  500,
 		Remote:  "127.0.0.1:8080",
-		Err:     "open failed",
+		Err:     new("open failed"),
 	}
 
 	plain := formatRecord(rec, false)
@@ -81,6 +81,17 @@ func TestFormatRecord_ColorToggle(t *testing.T) {
 	}
 	if !strings.Contains(colored, boldRed+"└─Error:") {
 		t.Errorf("colored output should contain boldRed error line: %q", colored)
+	}
+
+	sysEmptyErr := logparse.SystemEventLog{
+		RawTime: "2026-12-05T17:34:58+09:00",
+		Level:   logparse.Error,
+		Msg:     "panic recovered",
+		Err:     new(""),
+	}
+	sysOut := formatRecord(sysEmptyErr, false)
+	if !strings.Contains(sysOut, `└─Error: ""`) {
+		t.Errorf("expected empty error label to be rendered, got %q", sysOut)
 	}
 }
 
