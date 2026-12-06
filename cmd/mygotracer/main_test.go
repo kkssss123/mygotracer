@@ -96,14 +96,145 @@ func TestFormatRecord_ColorAndEmptyError(t *testing.T) {
 }
 
 func TestRun_ErrorCases(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-
-	if code := run(nil, strings.NewReader(""), &stdout, &stderr); code != 2 {
-		t.Errorf("missing args exit code = %d, want 2", code)
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStdout string
+		wantStderr string
+	}{
+		{
+			name:       "missing input argument",
+			args:       nil,
+			wantCode:   2,
+			wantStderr: "Usage: mygotracer",
+		},
+		{
+			name:       "too many positional arguments",
+			args:       []string{"a.log", "b.log"},
+			wantCode:   2,
+			wantStderr: "Usage: mygotracer",
+		},
+		{
+			name:       "flag placed after input file",
+			args:       []string{"-", "--errors-only"},
+			wantCode:   2,
+			wantStderr: "Usage: mygotracer",
+		},
+		{
+			name:       "unknown flag",
+			args:       []string{"--unknown", "-"},
+			wantCode:   2,
+			wantStderr: "Usage: mygotracer",
+		},
+		{
+			name:       "duplicate level flag",
+			args:       []string{"--level", "INFO", "--level", "WARN", "-"},
+			wantCode:   2,
+			wantStderr: "duplicate --level",
+		},
+		{
+			name:       "duplicate errors-only flag",
+			args:       []string{"--errors-only", "--errors-only", "-"},
+			wantCode:   2,
+			wantStderr: "duplicate --errors-only",
+		},
+		{
+			name:       "invalid level value",
+			args:       []string{"--level", "DEBUG", "-"},
+			wantCode:   2,
+			wantStderr: "unsupported level",
+		},
+		{
+			name:       "status out of range",
+			args:       []string{"--status", "99", "-"},
+			wantCode:   2,
+			wantStderr: "invalid status",
+		},
+		{
+			name:       "negative slow threshold",
+			args:       []string{"--slow", "-1", "-"},
+			wantCode:   2,
+			wantStderr: "invalid slow",
+		},
+		{
+			name:       "NaN slow threshold",
+			args:       []string{"--slow", "NaN", "-"},
+			wantCode:   2,
+			wantStderr: "invalid slow",
+		},
+		{
+			name:       "usage error checked before opening missing file",
+			args:       []string{"--status", "999", "non_existent_file.log"},
+			wantCode:   2,
+			wantStderr: "Usage: mygotracer",
+		},
+		{
+			name:       "missing input file",
+			args:       []string{"non_existent_file.log"},
+			wantCode:   1,
+			wantStderr: "open file:",
+		},
+		{
+			name:       "help flag outputs usage to stdout",
+			args:       []string{"--help"},
+			wantCode:   0,
+			wantStdout: "Usage: mygotracer",
+		},
 	}
 
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := run(tc.args, strings.NewReader(""), &stdout, &stderr)
+			if code != tc.wantCode {
+				t.Fatalf("exit code = %d, want %d (stderr: %q)", code, tc.wantCode, stderr.String())
+			}
+			if tc.wantStdout != "" && !strings.Contains(stdout.String(), tc.wantStdout) {
+				t.Errorf("stdout = %q, want substring %q", stdout.String(), tc.wantStdout)
+			}
+			if tc.wantStderr != "" && !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Errorf("stderr = %q, want substring %q", stderr.String(), tc.wantStderr)
+			}
+		})
+	}
+}
+
+func TestRun_FilterOptions(t *testing.T) {
+	input := "" +
+		`{"time":"2026-12-06T10:00:00+09:00","level":"INFO","msg":"Server started"}` + "\n" +
+		`{"time":"2026-12-06T10:00:01+09:00","level":"INFO","msg":"http request","method":"GET","path":"/api/files?path=%ED%95%9C%EA%B8%80.txt","status":200,"duration_ms":12.5}` + "\n" +
+		`{"time":"2026-12-06T10:00:02+09:00","level":"WARN","msg":"http request","method":"GET","path":"/api/files?path=%ED%95%9C%EA%B8%80.txt","status":404,"duration_ms":120.0,"error":""}` + "\n" +
+		`{"time":"2026-12-06T10:00:03+09:00","level":"ERROR","msg":"panic recovered","error":"boom","method":"GET","path":"/api/files"}` + "\n" +
+		`{"broken"` + "\n"
+
+	var stdout, stderr bytes.Buffer
+	code := run(
+		[]string{"--level", "warn", "--status", "404", "--path", "한글", "--errors-only", "--slow", "100", "-"},
+		strings.NewReader(input),
+		&stdout,
+		&stderr,
+	)
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1 (due to syntax error on line 5)", code)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "404") || !strings.Contains(lines[1], `└─Error: ""`) {
+		t.Fatalf("unexpected filtered stdout: %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "valid=4 syntax_errors=1 schema_errors=0") {
+		t.Errorf("summary should count all valid records regardless of filter, got %q", stderr.String())
+	}
+
+	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"non_existent_file.log"}, strings.NewReader(""), &stdout, &stderr); code != 1 {
-		t.Errorf("missing file exit code = %d, want 1", code)
+	samplePath := filepath.Join("..", "..", "testdata", "sample.log")
+	code = run([]string{"--status", "418", samplePath}, strings.NewReader(""), &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("sample.log exit code = %d, want 1", code)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("expected no output for unmatched status 418, got %q", stdout.String())
 	}
 }
