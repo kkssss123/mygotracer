@@ -10,7 +10,9 @@ import (
 const MaxRecordedErrorLines = 20
 
 type StreamSummary struct {
+	TotalLines       int
 	ValidRecords     int
+	HTTPRequests     int
 	SyntaxErrors     int
 	SchemaErrors     int
 	SyntaxErrorLines []int
@@ -41,6 +43,10 @@ func ReadStream(r io.Reader, onRecord func(LogRecord) error) (StreamSummary, err
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			return summary, readErr
 		}
+		if len(line) == 0 && errors.Is(readErr, io.EOF) {
+			break
+		}
+		summary.TotalLines++
 
 		trimmed := bytes.TrimSpace(line)
 		if len(trimmed) > 0 {
@@ -49,6 +55,9 @@ func ReadStream(r io.Reader, onRecord func(LogRecord) error) (StreamSummary, err
 				summary.recordError(i, parseErr)
 			} else {
 				summary.ValidRecords++
+				if _, isHTTP := rec.(HTTPRequestLog); isHTTP {
+					summary.HTTPRequests++
+				}
 				if onRecord != nil {
 					if err := onRecord(rec); err != nil {
 						return summary, err

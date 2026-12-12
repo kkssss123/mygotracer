@@ -3,6 +3,7 @@ package logparse
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestParseLine(t *testing.T) {
@@ -22,6 +23,10 @@ func TestParseLine(t *testing.T) {
 				}
 				if sys.Level != Info || sys.Msg != "Server started" || sys.Err != nil {
 					t.Errorf("unexpected record: %+v", sys)
+				}
+				wantTime, _ := time.Parse(time.RFC3339, "2026-12-05T17:34:58.1568405+09:00")
+				if !rec.ParsedTime().Equal(wantTime) {
+					t.Errorf("ParsedTime() = %v, want %v", rec.ParsedTime(), wantTime)
 				}
 			},
 		},
@@ -62,6 +67,10 @@ func TestParseLine(t *testing.T) {
 				if httpRec.Err != nil || httpRec.DurationMs != nil {
 					t.Errorf("expected nil optional pointers, got err=%v duration=%v", httpRec.Err, httpRec.DurationMs)
 				}
+				wantTime, _ := time.Parse(time.RFC3339, "2026-12-05T17:35:19.5231876+09:00")
+				if !rec.ParsedTime().Equal(wantTime) {
+					t.Errorf("ParsedTime() = %v, want %v", rec.ParsedTime(), wantTime)
+				}
 			},
 		},
 		{
@@ -100,6 +109,35 @@ func TestParseLine(t *testing.T) {
 				}
 				if sys.Msg != "panic recovered" || sys.Err == nil || *sys.Err != "runtime error: index out of range" {
 					t.Errorf("unexpected panic recovered record: %+v", sys)
+				}
+				if sys.Method != "GET" || sys.Path != "/api/files" || sys.Remote != "127.0.0.1:5000" {
+					t.Errorf("expected context fields preserved, got method=%q path=%q remote=%q", sys.Method, sys.Path, sys.Remote)
+				}
+			},
+		},
+		{
+			name:  "valid download-zip log preserves valid string paths and ignores malformed elements",
+			input: `{"time":"2026-12-05T17:35:19.5231876+09:00","level":"INFO","msg":"http request","method":"POST","path":"/api/download-zip","status":200,"paths":["/a.txt",123,null,"/b.txt"]}`,
+			check: func(t *testing.T, rec LogRecord) {
+				httpRec, ok := rec.(HTTPRequestLog)
+				if !ok {
+					t.Fatalf("expected HTTPRequestLog, got %T", rec)
+				}
+				if len(httpRec.Paths) != 2 || httpRec.Paths[0] != "/a.txt" || httpRec.Paths[1] != "/b.txt" {
+					t.Errorf("expected valid string paths preserved, got %v", httpRec.Paths)
+				}
+			},
+		},
+		{
+			name:  "valid download-zip log with non-array paths does not fail record",
+			input: `{"time":"2026-12-05T17:35:19.5231876+09:00","level":"INFO","msg":"http request","method":"POST","path":"/api/download-zip","status":200,"paths":"not-an-array"}`,
+			check: func(t *testing.T, rec LogRecord) {
+				httpRec, ok := rec.(HTTPRequestLog)
+				if !ok {
+					t.Fatalf("expected HTTPRequestLog, got %T", rec)
+				}
+				if len(httpRec.Paths) != 0 {
+					t.Errorf("expected empty paths slice for malformed paths, got %v", httpRec.Paths)
 				}
 			},
 		},
@@ -171,6 +209,11 @@ func TestParseLine(t *testing.T) {
 		{
 			name:    "schema error - non-string error in http log",
 			input:   `{"time":"2026-12-05T17:35:28+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":200,"error":{"reason":"fail"}}`,
+			wantErr: ErrSchema,
+		},
+		{
+			name:    "schema error - non-string method in system event",
+			input:   `{"time":"2026-12-05T17:35:28+09:00","level":"ERROR","msg":"panic recovered","method":123}`,
 			wantErr: ErrSchema,
 		},
 	}
