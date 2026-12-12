@@ -55,7 +55,7 @@ func ParseLine(line []byte) (LogRecord, error) {
 	_, hasMethod := raw["method"]
 	_, hasPath := raw["path"]
 	_, hasStatus := raw["status"]
-	if !(hasMethod && hasPath && hasStatus) {
+	if !hasMethod || !hasPath || !hasStatus {
 		return nil, fmt.Errorf("%w: incomplete http log field", ErrSchema)
 	}
 
@@ -84,7 +84,7 @@ func ParseLine(line []byte) (LogRecord, error) {
 		return nil, err
 	}
 
-	return HttpRequestLog{
+	return HTTPRequestLog{
 		RawTime:    rawTime,
 		Level:      level,
 		Msg:        msg,

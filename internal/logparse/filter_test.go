@@ -9,7 +9,7 @@ func TestFilterMatches(t *testing.T) {
 		Msg:     "Server started",
 	}
 
-	baseHTTP := HttpRequestLog{
+	baseHTTP := HTTPRequestLog{
 		RawTime:    "2026-12-06T12:00:01+09:00",
 		Level:      Warn,
 		Msg:        "http request",
@@ -96,7 +96,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "errors-only passes empty string error on http request",
 			filter: Filter{ErrorsOnly: true},
-			rec:    HttpRequestLog{Level: Warn, Msg: "http request", Method: "GET", Path: "/", Status: 400, Err: new("")},
+			rec:    HTTPRequestLog{Level: Warn, Msg: "http request", Method: "GET", Path: "/", Status: 400, Err: new("")},
 			want:   true,
 		},
 		{
@@ -108,7 +108,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "errors-only rejects missing error on http request",
 			filter: Filter{ErrorsOnly: true},
-			rec:    HttpRequestLog{Level: Error, Msg: "http request", Method: "GET", Path: "/", Status: 500},
+			rec:    HTTPRequestLog{Level: Error, Msg: "http request", Method: "GET", Path: "/", Status: 500},
 			want:   false,
 		},
 		{
@@ -126,7 +126,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "slow filter passes zero threshold with zero duration",
 			filter: Filter{SlowMs: new(0.0)},
-			rec:    HttpRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/", Status: 200, DurationMs: new(0.0)},
+			rec:    HTTPRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/", Status: 200, DurationMs: new(0.0)},
 			want:   true,
 		},
 		{
@@ -138,7 +138,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "slow filter rejects missing duration_ms",
 			filter: Filter{SlowMs: new(0.0)},
-			rec:    HttpRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/", Status: 200},
+			rec:    HTTPRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/", Status: 200},
 			want:   false,
 		},
 		{
@@ -156,19 +156,19 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "path filter does not url-decode keyword",
 			filter: Filter{PathKeyword: new("%20")},
-			rec:    HttpRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/api/files?q=a%20b", Status: 200},
+			rec:    HTTPRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/api/files?q=a%20b", Status: 200},
 			want:   false,
 		},
 		{
 			name:   "path filter matches literal percent when decoded path still contains it",
 			filter: Filter{PathKeyword: new("100%")},
-			rec:    HttpRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/discount/100%25", Status: 200},
+			rec:    HTTPRequestLog{Level: Info, Msg: "http request", Method: "GET", Path: "/discount/100%25", Status: 200},
 			want:   true,
 		},
 		{
 			name:   "path filter normalizes NFD path against NFC keyword",
 			filter: Filter{PathKeyword: new("한글")},
-			rec: HttpRequestLog{
+			rec: HTTPRequestLog{
 				Level:  Info,
 				Msg:    "http request",
 				Method: "GET",
@@ -180,7 +180,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "path filter normalizes NFC path against NFD keyword",
 			filter: Filter{PathKeyword: new("\u1112\u1161\u11ab\u1100\u1173\u11af")},
-			rec: HttpRequestLog{
+			rec: HTTPRequestLog{
 				Level:  Info,
 				Msg:    "http request",
 				Method: "GET",
@@ -192,7 +192,7 @@ func TestFilterMatches(t *testing.T) {
 		{
 			name:   "path filter performs unicode case folding",
 			filter: Filter{PathKeyword: new("café")},
-			rec: HttpRequestLog{
+			rec: HTTPRequestLog{
 				Level:  Info,
 				Msg:    "http request",
 				Method: "GET",

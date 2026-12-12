@@ -215,7 +215,7 @@ func writeRecord(w io.Writer, rec logparse.LogRecord, useColor bool) error {
 			r.Msg,
 		)
 
-	case logparse.HttpRequestLog:
+	case logparse.HTTPRequestLog:
 		_, err = fmt.Fprintf(w, "%s %s %-6s %s %s",
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),

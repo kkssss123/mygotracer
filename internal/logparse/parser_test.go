@@ -55,7 +55,7 @@ func TestParseLine(t *testing.T) {
 			name:  "valid http request log without error field",
 			input: `{"time":"2026-12-05T17:35:19.5231876+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":200}`,
 			check: func(t *testing.T, rec LogRecord) {
-				httpRec, ok := rec.(HttpRequestLog)
+				httpRec, ok := rec.(HTTPRequestLog)
 				if !ok {
 					t.Fatalf("expected HttpRequestLog, got %T", rec)
 				}
@@ -68,7 +68,7 @@ func TestParseLine(t *testing.T) {
 			name:  "valid http request log with empty error string",
 			input: `{"time":"2026-12-05T17:35:19.5231876+09:00","level":"WARN","msg":"http request","method":"GET","path":"/","status":400,"error":""}`,
 			check: func(t *testing.T, rec LogRecord) {
-				httpRec, ok := rec.(HttpRequestLog)
+				httpRec, ok := rec.(HTTPRequestLog)
 				if !ok {
 					t.Fatalf("expected HttpRequestLog, got %T", rec)
 				}
@@ -81,7 +81,7 @@ func TestParseLine(t *testing.T) {
 			name:  "valid http request log with optional fields",
 			input: `{"time":"2026-12-05T17:35:19.5231876+09:00","level":"ERROR","msg":"http request","method":"GET","path":"/api/files?path=a","status":500,"duration_ms":0.6208,"remote":"127.0.0.1:3776","error":"open failed"}`,
 			check: func(t *testing.T, rec LogRecord) {
-				httpRec, ok := rec.(HttpRequestLog)
+				httpRec, ok := rec.(HTTPRequestLog)
 				if !ok {
 					t.Fatalf("expected HttpRequestLog, got %T", rec)
 				}

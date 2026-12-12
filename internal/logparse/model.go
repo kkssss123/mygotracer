@@ -1,6 +1,8 @@
 package logparse
 
-import "errors"
+import (
+	"errors"
+)
 
 type Level int
 
@@ -48,7 +50,7 @@ func (s SystemEventLog) RecordLevel() Level   { return s.Level }
 func (s SystemEventLog) Message() string      { return s.Msg }
 func (s SystemEventLog) RecordError() *string { return s.Err }
 
-type HttpRequestLog struct {
+type HTTPRequestLog struct {
 	RawTime    string
 	Level      Level
 	Msg        string
@@ -60,7 +62,7 @@ type HttpRequestLog struct {
 	Err        *string
 }
 
-func (h HttpRequestLog) Time() string         { return h.RawTime }
-func (h HttpRequestLog) RecordLevel() Level   { return h.Level }
-func (h HttpRequestLog) Message() string      { return h.Msg }
-func (h HttpRequestLog) RecordError() *string { return h.Err }
+func (h HTTPRequestLog) Time() string         { return h.RawTime }
+func (h HTTPRequestLog) RecordLevel() Level   { return h.Level }
+func (h HTTPRequestLog) Message() string      { return h.Msg }
+func (h HTTPRequestLog) RecordError() *string { return h.Err }

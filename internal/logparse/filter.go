@@ -26,7 +26,7 @@ func (f Filter) Matches(rec LogRecord) bool {
 	}
 
 	if f.Status != nil || f.PathKeyword != nil || f.SlowMs != nil {
-		r, ok := rec.(HttpRequestLog)
+		r, ok := rec.(HTTPRequestLog)
 		if !ok {
 			return false
 		}

@@ -69,7 +69,7 @@ func TestWriteRecord_ColorAndEmptyError(t *testing.T) {
 		return buf.String()
 	}
 
-	rec := logparse.HttpRequestLog{
+	rec := logparse.HTTPRequestLog{
 		RawTime: "2026-12-05T17:34:58+09:00",
 		Level:   logparse.Error,
 		Method:  "GET",
