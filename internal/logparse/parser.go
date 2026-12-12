@@ -24,7 +24,8 @@ func ParseLine(line []byte) (LogRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := time.Parse(time.RFC3339, rawTime); err != nil {
+	timestamp, err := time.Parse(time.RFC3339, rawTime)
+	if err != nil {
 		return nil, fmt.Errorf("%w: invalid time format: %v", ErrSchema, err)
 	}
 
@@ -38,6 +39,21 @@ func ParseLine(line []byte) (LogRecord, error) {
 		return nil, err
 	}
 
+	method, err := parseOptionalString(raw, "method")
+	if err != nil {
+		return nil, err
+	}
+
+	path, err := parseOptionalString(raw, "path")
+	if err != nil {
+		return nil, err
+	}
+
+	remote, err := parseOptionalString(raw, "remote")
+	if err != nil {
+		return nil, err
+	}
+
 	errMsg, err := parseOptionalStringPtr(raw, "error")
 	if err != nil {
 		return nil, err
@@ -45,28 +61,19 @@ func ParseLine(line []byte) (LogRecord, error) {
 
 	if msg != "http request" {
 		return SystemEventLog{
-			RawTime: rawTime,
-			Level:   level,
-			Msg:     msg,
-			Err:     errMsg,
+			RawTime:   rawTime,
+			Timestamp: timestamp,
+			Level:     level,
+			Msg:       msg,
+			Method:    method,
+			Path:      path,
+			Remote:    remote,
+			Err:       errMsg,
 		}, nil
 	}
 
-	_, hasMethod := raw["method"]
-	_, hasPath := raw["path"]
-	_, hasStatus := raw["status"]
-	if !hasMethod || !hasPath || !hasStatus {
+	if _, hasStatus := raw["status"]; method == "" || path == "" || !hasStatus {
 		return nil, fmt.Errorf("%w: incomplete http log field", ErrSchema)
-	}
-
-	method, err := parseRequiredString(raw, "method")
-	if err != nil {
-		return nil, err
-	}
-
-	path, err := parseRequiredString(raw, "path")
-	if err != nil {
-		return nil, err
 	}
 
 	status, err := parseStatus(raw)
@@ -79,13 +86,11 @@ func ParseLine(line []byte) (LogRecord, error) {
 		return nil, err
 	}
 
-	remote, err := parseOptionalString(raw, "remote")
-	if err != nil {
-		return nil, err
-	}
+	paths := parsePaths(raw)
 
 	return HTTPRequestLog{
 		RawTime:    rawTime,
+		Timestamp:  timestamp,
 		Level:      level,
 		Msg:        msg,
 		Method:     method,
@@ -93,6 +98,7 @@ func ParseLine(line []byte) (LogRecord, error) {
 		Status:     status,
 		DurationMs: durationMs,
 		Remote:     remote,
+		Paths:      paths,
 		Err:        errMsg,
 	}, nil
 }
@@ -197,4 +203,30 @@ func parseOptionalStringPtr(raw map[string]json.RawMessage, key string) (*string
 	}
 
 	return &s, nil
+}
+
+func parsePaths(raw map[string]json.RawMessage) []string {
+	val, ok := raw["paths"]
+	if !ok {
+		return nil
+	}
+
+	var items []json.RawMessage
+	if err := json.Unmarshal(val, &items); err != nil {
+		return nil
+	}
+
+	var paths []string
+	for _, item := range items {
+		if bytes.Equal(bytes.TrimSpace(item), []byte("null")) {
+			continue
+		}
+		var s string
+		if err := json.Unmarshal(item, &s); err != nil || s == "" {
+			continue
+		}
+		paths = append(paths, s)
+	}
+
+	return paths
 }

@@ -30,7 +30,9 @@ func TestReadStream(t *testing.T) {
 	tests := []struct {
 		name             string
 		input            string
+		wantTotalLines   int
 		wantRecords      int
+		wantHTTPRequests int
 		wantSyntaxErrors int
 		wantSchemaErrors int
 		wantSyntaxLines  []int
@@ -39,14 +41,18 @@ func TestReadStream(t *testing.T) {
 		{
 			name:             "empty input",
 			input:            "",
+			wantTotalLines:   0,
 			wantRecords:      0,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 0,
 		},
 		{
 			name:             "only blank lines and whitespace",
 			input:            "\n   \r\n\t\n",
+			wantTotalLines:   3,
 			wantRecords:      0,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 0,
 		},
@@ -58,7 +64,9 @@ func TestReadStream(t *testing.T) {
 				"   \r\n" +
 				`{"time":"2026-12-05T17:34:59+09:00","level":"INFO","msg":"broken"` + "\n" +
 				`{"time":"2026-12-05T17:35:00+09:00","level":"INFO","msg":"line 5"}` + "\n",
+			wantTotalLines:   5,
 			wantRecords:      2,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 1,
 			wantSchemaErrors: 0,
 			wantSyntaxLines:  []int{4},
@@ -66,7 +74,9 @@ func TestReadStream(t *testing.T) {
 		{
 			name:             "last valid line without trailing newline",
 			input:            `{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"no newline"}`,
+			wantTotalLines:   1,
 			wantRecords:      1,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 0,
 		},
@@ -75,7 +85,9 @@ func TestReadStream(t *testing.T) {
 			input: "" +
 				`{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"ok"}` + "\n" +
 				`{"time":"2026-12-05T17:34:59+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":999}`,
+			wantTotalLines:   2,
 			wantRecords:      1,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 1,
 			wantSchemaLines:  []int{2},
@@ -83,7 +95,9 @@ func TestReadStream(t *testing.T) {
 		{
 			name:             "long line exceeding 64KB scanner limit",
 			input:            `{"time":"2026-12-05T17:34:58+09:00","level":"INFO","msg":"` + longMsg + `"}` + "\n",
+			wantTotalLines:   1,
 			wantRecords:      1,
+			wantHTTPRequests: 0,
 			wantSyntaxErrors: 0,
 			wantSchemaErrors: 0,
 		},
@@ -94,7 +108,9 @@ func TestReadStream(t *testing.T) {
 				`{"broken"` + "\n" +
 				`[1,2,3]` + "\n" +
 				`{"time":"2026-12-05T17:34:59+09:00","level":"WARN","msg":"http request","method":"GET","path":"/a","status":404}` + "\n",
+			wantTotalLines:   4,
 			wantRecords:      2,
+			wantHTTPRequests: 1,
 			wantSyntaxErrors: 1,
 			wantSchemaErrors: 1,
 			wantSyntaxLines:  []int{2},
@@ -112,8 +128,14 @@ func TestReadStream(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+			if summary.TotalLines != tc.wantTotalLines {
+				t.Errorf("TotalLines = %d, want %d", summary.TotalLines, tc.wantTotalLines)
+			}
 			if len(gotRecords) != tc.wantRecords || summary.ValidRecords != tc.wantRecords {
 				t.Errorf("Records = (callback %d, summary %d), want %d", len(gotRecords), summary.ValidRecords, tc.wantRecords)
+			}
+			if summary.HTTPRequests != tc.wantHTTPRequests {
+				t.Errorf("HTTPRequests = %d, want %d", summary.HTTPRequests, tc.wantHTTPRequests)
 			}
 			if summary.SyntaxErrors != tc.wantSyntaxErrors {
 				t.Errorf("SyntaxErrors = %d, want %d", summary.SyntaxErrors, tc.wantSyntaxErrors)
@@ -230,8 +252,14 @@ func TestReadStream_SampleLogFile(t *testing.T) {
 		t.Fatalf("unexpected ReadStream error: %v", err)
 	}
 
+	if summary.TotalLines != 24 {
+		t.Errorf("TotalLines = %d, want 24", summary.TotalLines)
+	}
 	if streamedCount != 18 || summary.ValidRecords != 18 {
 		t.Errorf("Records = (streamed %d, summary %d), want 18", streamedCount, summary.ValidRecords)
+	}
+	if summary.HTTPRequests != 15 {
+		t.Errorf("HTTPRequests = %d, want 15", summary.HTTPRequests)
 	}
 	if summary.SyntaxErrors != 1 {
 		t.Errorf("SyntaxErrors = %d, want 1", summary.SyntaxErrors)
