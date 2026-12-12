@@ -57,8 +57,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		if !cfg.filter.Matches(rec) {
 			return nil
 		}
-		_, writeErr := fmt.Fprintln(bw, formatRecord(rec, useColor))
-		return writeErr
+		return writeRecord(bw, rec, useColor)
 	})
 
 	flushErr := bw.Flush()
@@ -205,56 +204,65 @@ func isTerminal(w io.Writer) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-func formatRecord(rec logparse.LogRecord, useColor bool) string {
-	var b strings.Builder
+func writeRecord(w io.Writer, rec logparse.LogRecord, useColor bool) error {
+	var err error
 
 	switch r := rec.(type) {
 	case logparse.SystemEventLog:
-		fmt.Fprintf(&b, "%s %s %s",
+		_, err = fmt.Fprintf(w, "%s %s %s",
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),
 			r.Msg,
 		)
 
 	case logparse.HttpRequestLog:
-		fmt.Fprintf(&b, "%s %s %-6s %s %s",
+		_, err = fmt.Fprintf(w, "%s %s %-6s %s %s",
 			formatTime(r.RawTime, useColor),
 			formatLevel(r.Level, useColor),
 			r.Method,
 			logparse.DecodePath(r.Path),
 			formatStatus(r.Status, useColor),
 		)
-
-		if r.DurationMs != nil {
-			fmt.Fprintf(&b, " (%.2fms)", *r.DurationMs)
+		if err == nil && r.DurationMs != nil {
+			_, err = fmt.Fprintf(w, " (%.2fms)", *r.DurationMs)
 		}
-		if r.Remote != "" {
+		if err == nil && r.Remote != "" {
+			remote := r.Remote
 			if useColor {
-				r.Remote = gray + r.Remote + reset
+				remote = gray + remote + reset
 			}
-			fmt.Fprintf(&b, " [%s]", r.Remote)
+			_, err = fmt.Fprintf(w, " [%s]", remote)
 		}
 
 	default:
-		fmt.Fprintf(&b, "%s %s %s",
+		_, err = fmt.Fprintf(w, "%s %s %s",
 			formatTime(rec.Time(), useColor),
 			formatLevel(rec.RecordLevel(), useColor),
 			rec.Message(),
 		)
 	}
+	if err != nil {
+		return err
+	}
 
-	appendErrorLine(&b, rec.RecordError(), useColor)
-	return b.String()
+	if err = writeErrorLine(w, rec.RecordError(), useColor); err != nil {
+		return err
+	}
+
+	_, err = io.WriteString(w, "\n")
+	return err
 }
 
-func appendErrorLine(b *strings.Builder, err *string, useColor bool) {
-	if err != nil {
-		errLabel := fmt.Sprintf("└─Error: %q", *err)
-		if useColor {
-			errLabel = boldRed + errLabel + reset
-		}
-		fmt.Fprintf(b, "\n%s%s", strings.Repeat(" ", 35), errLabel)
+func writeErrorLine(w io.Writer, err *string, useColor bool) error {
+	if err == nil {
+		return nil
 	}
+	errLabel := fmt.Sprintf("└─Error: %q", *err)
+	if useColor {
+		errLabel = boldRed + errLabel + reset
+	}
+	_, writeErr := fmt.Fprintf(w, "\n%s%s", strings.Repeat(" ", 35), errLabel)
+	return writeErr
 }
 
 func formatTime(t string, useColor bool) string {

@@ -59,7 +59,16 @@ func TestRun_OmittedSummaryAndSampleFile(t *testing.T) {
 	}
 }
 
-func TestFormatRecord_ColorAndEmptyError(t *testing.T) {
+func TestWriteRecord_ColorAndEmptyError(t *testing.T) {
+	render := func(rec logparse.LogRecord, useColor bool) string {
+		t.Helper()
+		var buf strings.Builder
+		if err := writeRecord(&buf, rec, useColor); err != nil {
+			t.Fatalf("writeRecord failed: %v", err)
+		}
+		return buf.String()
+	}
+
 	rec := logparse.HttpRequestLog{
 		RawTime: "2026-12-05T17:34:58+09:00",
 		Level:   logparse.Error,
@@ -70,12 +79,12 @@ func TestFormatRecord_ColorAndEmptyError(t *testing.T) {
 		Err:     new("open failed"),
 	}
 
-	plain := formatRecord(rec, false)
+	plain := render(rec, false)
 	if strings.Contains(plain, "\033[") {
 		t.Errorf("plain output should not contain ANSI codes: %q", plain)
 	}
 
-	colored := formatRecord(rec, true)
+	colored := render(rec, true)
 	if !strings.Contains(colored, gray) {
 		t.Errorf("colored output should contain gray timestamp/remote: %q", colored)
 	}
@@ -89,7 +98,7 @@ func TestFormatRecord_ColorAndEmptyError(t *testing.T) {
 		Msg:     "panic recovered",
 		Err:     new(""),
 	}
-	sysOut := formatRecord(sysEmptyErr, false)
+	sysOut := render(sysEmptyErr, false)
 	if !strings.Contains(sysOut, `└─Error: ""`) {
 		t.Errorf("expected empty error label to be rendered, got %q", sysOut)
 	}
