@@ -149,6 +149,24 @@ func TestRun_ErrorCases(t *testing.T) {
 			wantStderr: "duplicate --errors-only",
 		},
 		{
+			name:       "duplicate seen-file flag",
+			args:       []string{"--seen-file", "seen.txt", "--seen-file", "seen.txt", "-"},
+			wantCode:   2,
+			wantStderr: "duplicate --seen-file",
+		},
+		{
+			name:       "duplicate since flag",
+			args:       []string{"--since", "2026-12-05T17:34:58+09:00", "--since", "2026-12-05T17:34:58+09:00", "-"},
+			wantCode:   2,
+			wantStderr: "duplicate --since",
+		},
+		{
+			name:       "duplicate summary flag",
+			args:       []string{"--summary", "--summary", "-"},
+			wantCode:   2,
+			wantStderr: "duplicate --summary",
+		},
+		{
 			name:       "invalid level value",
 			args:       []string{"--level", "DEBUG", "-"},
 			wantCode:   2,
@@ -189,6 +207,18 @@ func TestRun_ErrorCases(t *testing.T) {
 			args:       []string{"--help"},
 			wantCode:   0,
 			wantStdout: "Usage: mygotracer",
+		},
+		{
+			name:       "seen-file without summary",
+			args:       []string{"--seen-file", "seen.txt", "-"},
+			wantCode:   2,
+			wantStderr: "--seen-file requires --summary",
+		},
+		{
+			name:       "invalid since timestamp",
+			args:       []string{"--since", "not-a-time", "-"},
+			wantCode:   2,
+			wantStderr: "for flag -since",
 		},
 	}
 
@@ -246,4 +276,38 @@ func TestRun_FilterOptions(t *testing.T) {
 	if stdout.Len() != 0 {
 		t.Errorf("expected no output for unmatched status 418, got %q", stdout.String())
 	}
+}
+
+func TestRun_SinceAndSummarySalt(t *testing.T) {
+	input := "" +
+		`{"time":"2026-12-06T10:00:00+09:00","level":"INFO","msg":"before"}` + "\n" +
+		`{"time":"2026-12-06T10:00:01+09:00","level":"INFO","msg":"at-boundary"}` + "\n" +
+		`{"time":"2026-12-06T10:00:02+09:00","level":"INFO","msg":"after"}` + "\n"
+
+	t.Run("normal mode filters with --since including exact boundary", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--since", "2026-12-06T10:00:01+09:00", "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("exit code = %d, want 0 (stderr: %q)", code, stderr.String())
+		}
+		out := stdout.String()
+		if strings.Contains(out, "before") {
+			t.Errorf("expected record before --since to be excluded, got %q", out)
+		}
+		if !strings.Contains(out, "at-boundary") || !strings.Contains(out, "after") {
+			t.Errorf("expected boundary and later records to be included, got %q", out)
+		}
+	})
+
+	t.Run("summary fails with exit 1 when MYGOTRACER_IP_SALT is missing", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", "")
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 1 {
+			t.Fatalf("exit code = %d, want 1 (stderr: %q)", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "MYGOTRACER_IP_SALT") {
+			t.Errorf("expected salt error message, got %q", stderr.String())
+		}
+	})
 }

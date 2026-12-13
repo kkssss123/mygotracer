@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kkssss123/mygotracer/internal/logparse"
 	"golang.org/x/term"
@@ -26,8 +27,11 @@ const (
 )
 
 type cliConfig struct {
-	input  string
-	filter logparse.Filter
+	input    string
+	summary  bool
+	seenFile string
+	ipSalt   string
+	filter   logparse.Filter
 }
 
 func main() {
@@ -38,6 +42,14 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 	cfg, code, ok := parseArgs(args, stdout, stderr)
 	if !ok {
 		return code
+	}
+
+	if cfg.summary {
+		cfg.ipSalt = os.Getenv("MYGOTRACER_IP_SALT")
+		if cfg.ipSalt == "" {
+			fmt.Fprintf(stderr, "error: --summary requires MYGOTRACER_IP_SALT\n")
+			return 1
+		}
 	}
 
 	r := stdin
@@ -84,6 +96,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (cliConfig, int, bool) {
 
 	var cfg cliConfig
 	var levelSet, statusSet, pathSet, slowSet, errorsSet bool
+	var summarySet, sinceSet, seenFileSet bool
 
 	fs.Func("level", "minimum log level (INFO|WARN|ERROR)", func(s string) error {
 		if levelSet {
@@ -146,6 +159,44 @@ func parseArgs(args []string, stdout, stderr io.Writer) (cliConfig, int, bool) {
 		return nil
 	})
 
+	fs.BoolFunc("summary", "print operational observation summary instead of raw log lines", func(s string) error {
+		if summarySet {
+			return fmt.Errorf("duplicate --summary flag")
+		}
+		summarySet = true
+		b, err := strconv.ParseBool(s)
+		if err != nil {
+			return err
+		}
+		cfg.summary = b
+		return nil
+	})
+
+	fs.Func("since", "include records at or after RFC3339 timestamp", func(s string) error {
+		if sinceSet {
+			return fmt.Errorf("duplicate --since flag")
+		}
+		sinceSet = true
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			return err
+		}
+		cfg.filter.Since = &t
+		return nil
+	})
+
+	fs.Func("seen-file", "path to seen visitor hashes file (requires --summary)", func(s string) error {
+		if seenFileSet {
+			return fmt.Errorf("duplicate --seen-file flag")
+		}
+		seenFileSet = true
+		if strings.TrimSpace(s) == "" {
+			return fmt.Errorf("invalid --seen-file: path must not be empty")
+		}
+		cfg.seenFile = s
+		return nil
+	})
+
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printUsage(stdout)
@@ -157,6 +208,12 @@ func parseArgs(args []string, stdout, stderr io.Writer) (cliConfig, int, bool) {
 	}
 
 	if fs.NArg() != 1 {
+		printUsage(stderr)
+		return cfg, 2, false
+	}
+
+	if !cfg.summary && seenFileSet {
+		fmt.Fprintln(stderr, "error: --seen-file requires --summary")
 		printUsage(stderr)
 		return cfg, 2, false
 	}
@@ -192,6 +249,9 @@ Options:
   --path <KEYWORD>        Substring to match against decoded HTTP path and query
   --errors-only           Include only records that contain an error field
   --slow <MS>             Minimum HTTP duration_ms to include (>= 0)
+  --summary               Print operational summary report instead of log lines
+  --since <RFC3339>       Include records at or after RFC3339 timestamp
+  --seen-file <PATH>      Track unique normal sessions in state file (requires --summary)
   -h, --help              Show this help message and exit`)
 }
 

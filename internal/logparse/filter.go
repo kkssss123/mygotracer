@@ -3,6 +3,7 @@ package logparse
 import (
 	"net/url"
 	"strings"
+	"time"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
@@ -14,9 +15,14 @@ type Filter struct {
 	PathKeyword *string
 	ErrorsOnly  bool
 	SlowMs      *float64
+	Since       *time.Time
 }
 
 func (f Filter) Matches(rec LogRecord) bool {
+	if f.Since != nil && rec.ParsedTime().Before(*f.Since) {
+		return false
+	}
+
 	if f.MinLevel != LevelUnknown && rec.RecordLevel() < f.MinLevel {
 		return false
 	}

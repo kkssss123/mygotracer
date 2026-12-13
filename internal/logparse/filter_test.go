@@ -1,6 +1,9 @@
 package logparse
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestFilterMatches(t *testing.T) {
 	baseSys := SystemEventLog{
@@ -20,6 +23,8 @@ func TestFilterMatches(t *testing.T) {
 		Remote:     "127.0.0.1:5000",
 		Err:        new("file not found"),
 	}
+
+	sinceCutoff := time.Date(2026, 12, 13, 2, 43, 1, 0, time.FixedZone("KST", 9*3600))
 
 	tests := []struct {
 		name   string
@@ -236,6 +241,59 @@ func TestFilterMatches(t *testing.T) {
 			},
 			rec:  baseHTTP,
 			want: false,
+		},
+		{
+			name:   "since filter rejects record before boundary",
+			filter: Filter{Since: &sinceCutoff},
+			rec: SystemEventLog{
+				RawTime:   "2026-12-13T02:43:00.9999999+09:00",
+				Timestamp: sinceCutoff.Add(-time.Nanosecond),
+				Level:     Info,
+				Msg:       "before cutoff",
+			},
+			want: false,
+		},
+		{
+			name:   "since filter passes record at exact boundary",
+			filter: Filter{Since: &sinceCutoff},
+			rec: HTTPRequestLog{
+				RawTime:   "2026-12-13T02:43:01+09:00",
+				Timestamp: sinceCutoff,
+				Level:     Info,
+				Msg:       "http request",
+				Method:    "GET",
+				Path:      "/",
+				Status:    200,
+			},
+			want: true,
+		},
+		{
+			name:   "since filter passes record after boundary",
+			filter: Filter{Since: &sinceCutoff},
+			rec: HTTPRequestLog{
+				RawTime:   "2026-12-13T02:43:01.0000001+09:00",
+				Timestamp: sinceCutoff.Add(time.Nanosecond),
+				Level:     Info,
+				Msg:       "http request",
+				Method:    "GET",
+				Path:      "/",
+				Status:    200,
+			},
+			want: true,
+		},
+		{
+			name:   "since filter combines with other filters via AND",
+			filter: Filter{Since: &sinceCutoff, Status: new(404)},
+			rec: HTTPRequestLog{
+				RawTime:   "2026-12-13T02:43:01+09:00",
+				Timestamp: sinceCutoff,
+				Level:     Warn,
+				Msg:       "http request",
+				Method:    "GET",
+				Path:      "/missing",
+				Status:    404,
+			},
+			want: true,
 		},
 	}
 
