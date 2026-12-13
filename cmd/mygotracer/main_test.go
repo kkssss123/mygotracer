@@ -310,4 +310,17 @@ func TestRun_SinceAndSummarySalt(t *testing.T) {
 			t.Errorf("expected salt error message, got %q", stderr.String())
 		}
 	})
+
+	t.Run("summary fails with exit 1 when MYGOTRACER_OPERATOR_IPS has invalid IP", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", "salt")
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", "192.168.12.34, not-an-ip")
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "--seen-file", "seen.txt", "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 1 {
+			t.Fatalf("exit code = %d, want 1 (stderr: %q)", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "invalid operator IP") {
+			t.Errorf("expected seen error message, got %q", stderr.String())
+		}
+	})
 }
