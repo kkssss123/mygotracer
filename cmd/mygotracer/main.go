@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kkssss123/mygotracer/internal/logparse"
+	"github.com/kkssss123/mygotracer/internal/summary"
 	"golang.org/x/term"
 )
 
@@ -27,11 +28,12 @@ const (
 )
 
 type cliConfig struct {
-	input    string
-	summary  bool
-	seenFile string
-	ipSalt   string
-	filter   logparse.Filter
+	input       string
+	summary     bool
+	seenFile    string
+	ipSalt      string
+	operatorIPs map[string]struct{}
+	filter      logparse.Filter
 }
 
 func main() {
@@ -50,6 +52,14 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 			fmt.Fprintf(stderr, "error: --summary requires MYGOTRACER_IP_SALT\n")
 			return 1
 		}
+
+		hasher := summary.NewClientHasher(cfg.ipSalt)
+		operatorIPs, err := summary.ParseOperatorIPs(os.Getenv("MYGOTRACER_OPERATOR_IPS"), hasher)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		cfg.operatorIPs = operatorIPs
 	}
 
 	r := stdin
