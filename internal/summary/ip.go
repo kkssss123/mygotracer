@@ -66,7 +66,7 @@ func ParseOperatorIPs(raw string, hasher *ClientHasher) (map[string]struct{}, er
 	for ip := range strings.SplitSeq(raw, ",") {
 		norm := NormalizeIP(ip)
 		if norm == "" {
-			return nil, fmt.Errorf("invalid operator IP: %q", ip)
+			return nil, fmt.Errorf("invalid operator IP; check MYGOTRACER_OPERATOR_IPS")
 		}
 		ipMap[hasher.Hash(norm)] = struct{}{}
 	}
