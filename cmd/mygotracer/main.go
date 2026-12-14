@@ -105,8 +105,15 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		return 1
 	}
 
-	hasParseErrors :=  stats.SyntaxErrors > 0 || stats.SchemaErrors > 0
+	hasParseErrors := stats.SyntaxErrors > 0 || stats.SchemaErrors > 0
 	if cfg.summary {
+		if !hasParseErrors && cfg.seenFile != "" {
+			if saveErr := summary.SaveSeen(cfg.seenFile, seen); saveErr != nil {
+				fmt.Fprintf(stderr, "save seen file: %v\n", saveErr)
+				return 1
+			}
+		}
+
 		res := collector.Result()
 		if err := summary.WriteReport(bw, stats, res, cfg.seenFile != "", time.Now()); err != nil {
 			fmt.Fprintf(stderr, "write report: %v\n", err)
@@ -120,12 +127,6 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 
 		if hasParseErrors {
 			return 1
-		}
-		if cfg.seenFile != "" {
-			if saveErr := summary.SaveSeen(cfg.seenFile, seen); saveErr != nil {
-				fmt.Fprintf(stderr, "save seen file: %v\n", saveErr)
-				return 1
-			}
 		}
 		if res.HasServerIncident {
 			return 3
