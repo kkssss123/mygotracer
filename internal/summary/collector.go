@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -136,6 +137,8 @@ func (c *Collector) addIncident(inc Incident) {
 	}
 }
 
+var ipAddrPattern = regexp.MustCompile(`(?:\[[0-9a-fA-F:]+\]|[0-9]{1,3}(?:\.[0-9]{1,3}){3})(?::[0-9]{1,5})?`)
+
 func sanitizeError(errPtr *string) string {
 	if errPtr == nil {
 		return "(empty error)"
@@ -144,11 +147,12 @@ func sanitizeError(errPtr *string) string {
 	if singleLine == "" {
 		return "(empty error)"
 	}
-	runes := []rune(singleLine)
+	redacted := ipAddrPattern.ReplaceAllString(singleLine, "[REDACTED_IP]")
+	runes := []rune(redacted)
 	if len(runes) > 120 {
 		return string(runes[:120]) + "..."
 	}
-	return singleLine
+	return redacted
 }
 
 func (c *Collector) Observe(rec logparse.LogRecord, matchesFilter bool) {
