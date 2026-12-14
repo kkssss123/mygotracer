@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kkssss123/mygotracer/internal/logparse"
+	"github.com/kkssss123/mygotracer/internal/summary"
 )
 
 func TestRun_ValidStdinAndPathDecoding_NoANSI(t *testing.T) {
@@ -321,6 +322,100 @@ func TestRun_SinceAndSummarySalt(t *testing.T) {
 		}
 		if !strings.Contains(stderr.String(), "invalid operator IP") {
 			t.Errorf("expected seen error message, got %q", stderr.String())
+		}
+	})
+}
+
+func TestRun_SummaryAndExitPrecedence(t *testing.T) {
+	const testSalt = "test-summary-salt"
+
+	loginLine := `{"time":"2026-12-06T10:00:01+09:00","level":"INFO","msg":"http request","method":"POST","path":"/api/login","status":204,"duration_ms":5.0,"remote":"203.0.113.10:54321"}` + "\n"
+	landingOnlyLine := `{"time":"2026-12-06T10:00:02+09:00","level":"INFO","msg":"http request","method":"GET","path":"/","status":200,"duration_ms":2.0,"remote":"203.0.113.20:54322"}` + "\n"
+	serverErrLine := `{"time":"2026-12-06T10:00:03+09:00","level":"ERROR","msg":"http request","method":"GET","path":"/api/files","status":500,"duration_ms":10.0,"remote":"203.0.113.30:54323","error":"disk read failed"}` + "\n"
+	brokenLine := `{"broken"` + "\n"
+
+	t.Run("seen-file persists new normal session on clean EOF and returns exit 4 then 0", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", testSalt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", "")
+
+		seenPath := filepath.Join(t.TempDir(), "seen.txt")
+		input := landingOnlyLine + loginLine
+
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "--seen-file", seenPath, "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 4 {
+			t.Fatalf("first run exit code = %d, want 4 (stderr: %q)", code, stderr.String())
+		}
+		if strings.Contains(stdout.String(), "203.0.113.") {
+			t.Errorf("raw IP must not appear in summary stdout: %q", stdout.String())
+		}
+
+		saved, err := summary.LoadSeen(seenPath)
+		if err != nil {
+			t.Fatalf("LoadSeen after first run failed: %v", err)
+		}
+		if len(saved) != 1 {
+			t.Fatalf("saved seen count = %d, want 1 (GET / must not be registered)", len(saved))
+		}
+
+		stdout.Reset()
+		stderr.Reset()
+		code = run([]string{"--summary", "--seen-file", seenPath, "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("second run exit code = %d, want 0 (stderr: %q)", code, stderr.String())
+		}
+	})
+
+	t.Run("seen-file is not created or updated when parse errors occur", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", testSalt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", "")
+
+		seenPath := filepath.Join(t.TempDir(), "seen.txt")
+		input := loginLine + brokenLine
+
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "--seen-file", seenPath, "-"}, strings.NewReader(input), &stdout, &stderr)
+		if code != 1 {
+			t.Fatalf("exit code = %d, want 1 (stderr: %q)", code, stderr.String())
+		}
+
+		loaded, err := summary.LoadSeen(seenPath)
+		if err != nil {
+			t.Fatalf("LoadSeen failed: %v", err)
+		}
+		if len(loaded) != 0 {
+			t.Errorf("expected seen-file not to be saved on parse error, got %d entries", len(loaded))
+		}
+	})
+
+	t.Run("exit code precedence: 1 > 3 > 4 > 0", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", testSalt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", "")
+
+		seenPath3 := filepath.Join(t.TempDir(), "seen3.txt")
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "--seen-file", seenPath3, "-"}, strings.NewReader(loginLine+serverErrLine), &stdout, &stderr)
+		if code != 3 {
+			t.Fatalf("exit code = %d, want 3 when both incident and new session occur", code)
+		}
+
+		seenPath1 := filepath.Join(t.TempDir(), "seen1.txt")
+		stdout.Reset()
+		stderr.Reset()
+		code = run([]string{"--summary", "--seen-file", seenPath1, "-"}, strings.NewReader(loginLine+serverErrLine+brokenLine), &stdout, &stderr)
+		if code != 1 {
+			t.Fatalf("exit code = %d, want 1 when parse error, incident, and new session occur", code)
+		}
+	})
+
+	t.Run("without --seen-file, new normal session does not trigger exit 4", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", testSalt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", "")
+
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", "-"}, strings.NewReader(loginLine), &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("exit code = %d, want 0 when --seen-file is omitted (stderr: %q)", code, stderr.String())
 		}
 	})
 }

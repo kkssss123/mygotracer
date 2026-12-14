@@ -46,6 +46,9 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		return code
 	}
 
+	var collector *summary.Collector
+	var seen map[string]struct{}
+
 	if cfg.summary {
 		cfg.ipSalt = os.Getenv("MYGOTRACER_IP_SALT")
 		if cfg.ipSalt == "" {
@@ -60,6 +63,16 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 			return 1
 		}
 		cfg.operatorIPs = operatorIPs
+
+		if cfg.seenFile != "" {
+			seen, err = summary.LoadSeen(cfg.seenFile)
+			if err != nil {
+				fmt.Fprintf(stderr, "load seen file: %v\n", err)
+				return 1
+			}
+		}
+
+		collector = summary.NewCollector(hasher, cfg.operatorIPs, seen)
 	}
 
 	r := stdin
@@ -75,25 +88,60 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 
 	useColor := isTerminal(stdout)
 	bw := bufio.NewWriter(stdout)
-	summary, err := logparse.ReadStream(r, func(rec logparse.LogRecord) error {
-		if !cfg.filter.Matches(rec) {
+	stats, err := logparse.ReadStream(r, func(rec logparse.LogRecord) error {
+		matches := cfg.filter.Matches(rec)
+		if cfg.summary {
+			collector.Observe(rec, matches)
+			return nil
+		}
+		if !matches {
 			return nil
 		}
 		return writeRecord(bw, rec, useColor)
 	})
 
-	flushErr := bw.Flush()
-	printSummary(stderr, summary)
-
 	if err != nil {
 		fmt.Fprintf(stderr, "stream error: %v\n", err)
 		return 1
 	}
-	if flushErr != nil {
+
+	hasParseErrors :=  stats.SyntaxErrors > 0 || stats.SchemaErrors > 0
+	if cfg.summary {
+		res := collector.Result()
+		if err := summary.WriteReport(bw, stats, res, cfg.seenFile != "", time.Now()); err != nil {
+			fmt.Fprintf(stderr, "write report: %v\n", err)
+			return 1
+		}
+		if flushErr := bw.Flush(); flushErr != nil {
+			fmt.Fprintf(stderr, "write stdout: %v\n", flushErr)
+			return 1
+		}
+		printSummary(stderr, stats)
+
+		if hasParseErrors {
+			return 1
+		}
+		if cfg.seenFile != "" {
+			if saveErr := summary.SaveSeen(cfg.seenFile, seen); saveErr != nil {
+				fmt.Fprintf(stderr, "save seen file: %v\n", saveErr)
+				return 1
+			}
+		}
+		if res.HasServerIncident {
+			return 3
+		}
+		if res.HasNewNormalSessions {
+			return 4
+		}
+		return 0
+	}
+
+	if flushErr := bw.Flush(); flushErr != nil {
 		fmt.Fprintf(stderr, "write stdout: %v\n", flushErr)
 		return 1
 	}
-	if summary.SyntaxErrors > 0 || summary.SchemaErrors > 0 {
+	printSummary(stderr, stats)
+	if hasParseErrors {
 		return 1
 	}
 
@@ -200,10 +248,11 @@ func parseArgs(args []string, stdout, stderr io.Writer) (cliConfig, int, bool) {
 			return fmt.Errorf("duplicate --seen-file flag")
 		}
 		seenFileSet = true
-		if strings.TrimSpace(s) == "" {
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
 			return fmt.Errorf("invalid --seen-file: path must not be empty")
 		}
-		cfg.seenFile = s
+		cfg.seenFile = trimmed
 		return nil
 	})
 
