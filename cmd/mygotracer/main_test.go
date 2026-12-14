@@ -419,3 +419,132 @@ func TestRun_SummaryAndExitPrecedence(t *testing.T) {
 		}
 	})
 }
+
+func TestRun_V2Summary(t *testing.T) {
+	const (
+		salt       = "mygo-v2-salt"
+		operatorIP = "198.51.100.10"
+	)
+
+	logPath := filepath.Join("..", "..", "testdata", "v2_summary.log")
+
+	t.Run("with --since boundary and --seen-file", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", salt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", operatorIP)
+
+		seenPath := filepath.Join(t.TempDir(), "seen.txt")
+		var stdout, stderr bytes.Buffer
+
+		code := run(
+			[]string{"--summary", "--since", "2026-12-14T10:00:00+09:00", "--seen-file", seenPath, logPath},
+			strings.NewReader(""),
+			&stdout,
+			&stderr,
+		)
+		if code != 3 {
+			t.Fatalf("exit code = %d, want 3 (stderr: %q)", code, stderr.String())
+		}
+
+		out := stdout.String()
+
+		for _, want := range []string{
+			"Server status: stopped",
+			"Total actionable incidents: 7",
+			"Client-canceled 2xx errors (excluded from exit 3): 2",
+			"panic recovered: 1",
+			"abnormal restart: 0",
+			"5xx response: 3",
+			"streaming interruption: 2",
+			"2xx error: 1",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing expected triage line %q in output:\n%s", want, out)
+			}
+		}
+
+		for _, want := range []string{
+			"Landing page (GET /): 2",                               // .21, .22
+			"Login success (POST /api/login 204): 2",                // .21, .23
+			"Directory browse (GET /api/entries, empty q): 2",       // .21, .24
+			"File search (GET /api/entries, non-empty q): 2",        // .21, .60
+			"File/media view (GET /api/files): 1",                   // .21
+			"Multi-select ZIP download (POST /api/download-zip): 2", // .21, .36
+			"1. demo/guide.pdf (3 requests)",
+			"2. demo/chapter-01.cbz (2 requests)",
+			"3. demo/chapter-02.cbz (2 requests)",
+			"404 Not Found responses (excluded from exit 3): 4",
+			"Failed login attempts (POST /api/login 401): 2",
+			"TLS handshake errors: 2",
+			"Unidentifiable remote addresses excluded: 4",
+			"New normal session detection: enabled (new normal sessions registered: 5",
+			"Exit status: 3 (actionable server incident detected)",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing expected metric %q in output:\n%s", want, out)
+			}
+		}
+
+		for _, forbidden := range []string{
+			salt,
+			"198.51.100.",
+			"203.0.113.",
+			"192.0.2.",
+			"10.0.0.1",
+			"...(+3 more)",
+		} {
+			if strings.Contains(out, forbidden) {
+				t.Errorf("output leaked forbidden string %q:\n%s", forbidden, out)
+			}
+		}
+
+		saved, err := summary.LoadSeen(seenPath)
+		if err != nil {
+			t.Fatalf("LoadSeen failed: %v", err)
+		}
+		if len(saved) != 5 { // .21, .23, .24, .36, .60
+			t.Errorf("saved seen count = %d, want 5", len(saved))
+		}
+	})
+
+	t.Run("full range captures earlier abnormal restart", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", salt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", operatorIP)
+
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--summary", logPath}, strings.NewReader(""), &stdout, &stderr)
+		if code != 3 {
+			t.Fatalf("exit code = %d, want 3 (stderr: %q)", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "abnormal restart: 1") {
+			t.Errorf("expected abnormal restart: 1 in full range output:\n%s", stdout.String())
+		}
+	})
+
+	t.Run("incident-free window returns exit 4 on new session then exit 0 on repeat", func(t *testing.T) {
+		t.Setenv("MYGOTRACER_IP_SALT", salt)
+		t.Setenv("MYGOTRACER_OPERATOR_IPS", operatorIP)
+
+		seenPath := filepath.Join(t.TempDir(), "seen.txt")
+
+		args := []string{"--summary", "--since", "2026-12-14T10:14:00+09:00", "--seen-file", seenPath, logPath}
+
+		var stdout, stderr bytes.Buffer
+		code := run(args, strings.NewReader(""), &stdout, &stderr)
+		if code != 4 {
+			t.Fatalf("first run exit code = %d, want 4 (stderr: %q)", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "Exit status: 4 (new normal session registered)") {
+			t.Errorf("expected exit 4 status line in output:\n%s", stdout.String())
+		}
+
+		stdout.Reset()
+		stderr.Reset()
+		code = run(args, strings.NewReader(""), &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("second run exit code = %d, want 0 (stderr: %q)", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "Exit status: 0") {
+			t.Errorf("expected exit 0 status line in output:\n%s", stdout.String())
+		}
+	})
+}
