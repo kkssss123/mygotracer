@@ -115,7 +115,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		}
 
 		res := collector.Result()
-		if err := summary.WriteReport(bw, stats, res, cfg.seenFile != "", time.Now()); err != nil {
+		kst := time.FixedZone("KST", 9*60*60)
+		if err := summary.WriteReport(bw, stats, res, cfg.seenFile != "", time.Now().In(kst)); err != nil {
 			fmt.Fprintf(stderr, "write report: %v\n", err)
 			return 1
 		}
