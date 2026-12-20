@@ -297,10 +297,10 @@ func TestFilterMatches(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.filter.Matches(tc.rec); got != tc.want {
-				t.Errorf("Filter.Matches() = %v, want %v", got, tc.want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.filter.Matches(tt.rec); got != tt.want {
+				t.Errorf("Filter.Matches() = %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -53,16 +53,16 @@ func TestLoadSeen(t *testing.T) {
 		{name: "stray carriage return", content: validID[:32] + "\r" + validID[32:] + "\n"},
 	}
 
-	for _, tc := range invalidCases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, tt := range invalidCases {
+		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			p := filepath.Join(dir, "invalid.txt")
-			if err := os.WriteFile(p, []byte(tc.content), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(tt.content), 0600); err != nil {
 				t.Fatal(err)
 			}
 
 			if _, err := LoadSeen(p); err == nil {
-				t.Errorf("LoadSeen(%s) = nil error, want validation error", tc.name)
+				t.Errorf("LoadSeen(%s) = nil error, want validation error", tt.name)
 			}
 		})
 	}

@@ -118,36 +118,36 @@ func TestReadStream(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			var gotRecords []LogRecord
-			summary, err := ReadStream(strings.NewReader(tc.input), func(rec LogRecord) error {
+			summary, err := ReadStream(strings.NewReader(tt.input), func(rec LogRecord) error {
 				gotRecords = append(gotRecords, rec)
 				return nil
 			})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if summary.TotalLines != tc.wantTotalLines {
-				t.Errorf("TotalLines = %d, want %d", summary.TotalLines, tc.wantTotalLines)
+			if summary.TotalLines != tt.wantTotalLines {
+				t.Errorf("TotalLines = %d, want %d", summary.TotalLines, tt.wantTotalLines)
 			}
-			if len(gotRecords) != tc.wantRecords || summary.ValidRecords != tc.wantRecords {
-				t.Errorf("Records = (callback %d, summary %d), want %d", len(gotRecords), summary.ValidRecords, tc.wantRecords)
+			if len(gotRecords) != tt.wantRecords || summary.ValidRecords != tt.wantRecords {
+				t.Errorf("Records = (callback %d, summary %d), want %d", len(gotRecords), summary.ValidRecords, tt.wantRecords)
 			}
-			if summary.HTTPRequests != tc.wantHTTPRequests {
-				t.Errorf("HTTPRequests = %d, want %d", summary.HTTPRequests, tc.wantHTTPRequests)
+			if summary.HTTPRequests != tt.wantHTTPRequests {
+				t.Errorf("HTTPRequests = %d, want %d", summary.HTTPRequests, tt.wantHTTPRequests)
 			}
-			if summary.SyntaxErrors != tc.wantSyntaxErrors {
-				t.Errorf("SyntaxErrors = %d, want %d", summary.SyntaxErrors, tc.wantSyntaxErrors)
+			if summary.SyntaxErrors != tt.wantSyntaxErrors {
+				t.Errorf("SyntaxErrors = %d, want %d", summary.SyntaxErrors, tt.wantSyntaxErrors)
 			}
-			if summary.SchemaErrors != tc.wantSchemaErrors {
-				t.Errorf("SchemaErrors = %d, want %d", summary.SchemaErrors, tc.wantSchemaErrors)
+			if summary.SchemaErrors != tt.wantSchemaErrors {
+				t.Errorf("SchemaErrors = %d, want %d", summary.SchemaErrors, tt.wantSchemaErrors)
 			}
-			if !slices.Equal(summary.SyntaxErrorLines, tc.wantSyntaxLines) {
-				t.Errorf("SyntaxErrorLines = %v, want %v", summary.SyntaxErrorLines, tc.wantSyntaxLines)
+			if !slices.Equal(summary.SyntaxErrorLines, tt.wantSyntaxLines) {
+				t.Errorf("SyntaxErrorLines = %v, want %v", summary.SyntaxErrorLines, tt.wantSyntaxLines)
 			}
-			if !slices.Equal(summary.SchemaErrorLines, tc.wantSchemaLines) {
-				t.Errorf("SchemaErrorLines = %v, want %v", summary.SchemaErrorLines, tc.wantSchemaLines)
+			if !slices.Equal(summary.SchemaErrorLines, tt.wantSchemaLines) {
+				t.Errorf("SchemaErrorLines = %v, want %v", summary.SchemaErrorLines, tt.wantSchemaLines)
 			}
 		})
 	}

@@ -20,10 +20,10 @@ func TestNormalizeIP(t *testing.T) {
 		{name: "empty rejected", input: "   ", want: ""},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := NormalizeIP(tc.input); got != tc.want {
-				t.Errorf("NormalizeIP(%q) = %q, want %q", tc.input, got, tc.want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := NormalizeIP(tt.input); got != tt.want {
+				t.Errorf("NormalizeIP(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}
