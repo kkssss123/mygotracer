@@ -4,6 +4,31 @@
 
 [MyGo](https://github.com/kkssss123/mygo) 서버가 남긴 JSONL 로그를 사후 분석하는 단일 바이너리 CLI입니다. 로그를 읽기 좋게 출력하고, 조건별로 필터링하며, 운영 요약 리포트와 종료 코드를 반환합니다. 외부 의존성을 최소화하고 Go 표준 라이브러리 중심으로 구현했습니다.
 
+## 운영 흐름 아키텍처
+
+```text
+MyGo Server
+    │
+    │ JSONL Logs
+    ▼
+MyGoTracer
+    │
+    ├── Log Filtering
+    ├── Incident Analysis
+    └── Usage Summary
+             │
+             ▼
+         Exit Code
+             │
+             ▼
+    External Script / Cron
+             │
+             ▼
+     Discord Webhook
+```
+
+MyGo 서버가 남긴 JSONL 로그를 MyGoTracer가 읽어 필터링·분석하고 요약 리포트와 종료 코드를 반환합니다. 알림은 종료 코드를 확인하는 외부 스크립트(cron)가 Discord Webhook으로 보냅니다.
+
 <details>
   <summary>실행 예시 화면</summary>
   <br>
